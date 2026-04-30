@@ -1,0 +1,198 @@
+{%extends 'base.html'%}
+{%block title %} Генерация документов {%endblock%}
+{%block content%}
+<div id="documents-module" class="module">
+                <h1 class="module-title">Генерация документов</h1>
+                <div class="card">
+                    <h2 class="card-title">Список документов</h2>
+                    <div class="table-responsive">
+                    <table id="documents-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Тип</th>
+                                <th>Номер</th>
+                                <th>Инспектор</th>
+                                <th>Адрес</th>
+                                <th>Дата</th>
+                                <th>Статус</th>
+                                <th style="width: 200px;">Действия</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {%for document in documents %}
+                            <tr id="new-{{ document.id }}"> 
+                                <td>{{ document.id }}</td>
+                                <td>{{ document.get_document_type_display }}</td>  
+                                <td>{{ document.number }}</td>
+                                <td>{{ document.get_inspector_display }}</td>
+                                <td>{{ document.address }}</td>
+                                <td>{{ document.created_at|date:"Y-m-d" }}</td>
+                                <td>
+                                    <span class="status-badge
+                                        {% if document.status_document == 'in_progress' %} status-processing
+                                        {% elif document.status_document == 'ready' %} status-ready
+                                        {% elif document.status_document == 'signed' %} status-signed
+                                        {% endif %}">
+                                        {{ document.get_status_document_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div style="display: flex; gap: 8px; align-items: center; white-space: nowrap;">
+                                    <select class="status-select" data-id="{{ document.id }}">
+                                        <option value="in_progress" {% if document.status_document == 'in_progress' %}selected{% endif %}>В работе</option>
+                                        <option value="ready" {% if document.status_document == 'ready' %}selected{% endif %}>Готов</option>
+                                        <option value="signed" {% if document.status_document == 'signed' %}selected{% endif %}>Подписан</option>
+                                    </select>
+                                    <button type="button" 
+                                            class="btn btn-danger btn-sm delete-document"
+                                            data-id="{{ document.id }}" 
+                                            style="padding: 0.25rem 0.5rem; font-size: 0.8rem;">
+                                            Удалить
+                                    </button>
+
+                                    {% if document.document_type == 'prescription' %}
+                                    <a href="{% url 'download_prescription_word' document.id %}" 
+                                    class="btn btn-sm btn-primary" 
+                                    style="margin-left: 5px;"
+                                    title="Скачать предписание в Word">
+                                        Скачать
+                                    </a>
+                                    {% elif document.document_type == 'inspection_report' %}
+                                    <a href="{% url 'download_inspection_report_word' document.id %}" 
+                                    class="btn btn-sm btn-primary" style="margin-left: 5px;">
+                                        Скачать
+                                    </a>
+                                    {% elif document.document_type == 'notification' %}
+                                    <a href="{% url 'download_notification_word' document.id %}" 
+                                    class="btn btn-sm btn-primary" style="margin-left: 5px;">
+                                        Скачать
+                                    </a>
+                                    {% elif document.document_type == 'memo' %}
+                                    <a href="{% url 'download_memo_word' document.id %}" 
+                                    class="btn btn-sm btn-primary" style="margin-left: 5px;">
+                                        Скачать
+                                    </a>
+                                    {% endif %}
+                                    </div>
+                                </td>
+                                
+                            </tr>
+                        </tbody>
+    {% empty %}
+    <tr><td colspan="7">Нет созданных документов</td></tr>
+    {% endfor %}
+                    </table>
+                    </div>
+                </div>
+            </div>
+
+{%endblock%}
+
+{% block scripts %}
+<script>
+        document.querySelectorAll('.status-select').forEach(select => {
+            select.addEventListener('change', function() {
+                const newStatus = this.value;
+                const documentId = this.dataset.id;
+
+                fetch(`/documents/${documentId}/update-status/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token }}'
+                    },
+                    body: JSON.stringify({ status_document: newStatus })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        const row = this.closest('tr');
+                        const badge = row.querySelector('.status-badge');
+                        badge.className = 'status-badge';
+
+                        // Назначаем CSS-класс
+                        if (newStatus === 'in_progress') {
+                            badge.classList.add('status-processing');
+                        } else if (newStatus === 'ready') {
+                            badge.classList.add('status-ready');
+                        } else if (newStatus === 'signed') {
+                            badge.classList.add('status-signed');
+                        }
+
+                        badge.textContent = data.status_display;
+                    } else {
+                        alert('Ошибка: ' + data.error);
+                        this.value = '{{ document.status }}'; 
+                    }
+                })
+                .catch(error => {
+                    console.error('Ошибка:', error);
+                    alert('Не удалось обновить статус');
+                });
+            });
+        });
+
+// Обработчик удаления документа
+document.querySelectorAll('.delete-document').forEach(button => {
+    button.addEventListener('click', function() {
+        const documentId = this.dataset.id;
+        const row = this.closest('tr');
+        
+        if (confirm('Вы уверены, что хотите удалить этот документ?')) {
+            fetch(`/documents/${documentId}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': '{{ csrf_token }}',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    row.style.transition = 'opacity 0.3s';
+                    row.style.opacity = '0';
+                    setTimeout(() => {
+                        row.remove();
+                        const tbody = row.parentElement;
+                        if (tbody.querySelectorAll('tr').length === 0) {
+                            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #6b7280;">Нет созданных документов</td></tr>';
+                        }
+                    }, 300);
+                } else {
+                    alert('Ошибка: ' + data.error);
+                }
+            })
+            .catch(error => {
+                console.error('Ошибка:', error);
+                alert('Не удалось удалить документ');
+            });
+        }
+    });
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    const hash = window.location.hash;
+    
+    if (hash && hash.startsWith('#new-')) {
+        const targetId = hash.substring(1); 
+        const target = document.getElementById(targetId);
+        
+        if (target) {
+            target.style.transition = 'background-color 0.5s ease';
+            target.style.backgroundColor = '#fef3c7';
+            
+            target.scrollIntoView({ 
+                behavior: 'smooth', 
+                block: 'center' 
+            });
+            
+            setTimeout(() => {
+                target.style.backgroundColor = '';
+            }, 2000);
+            
+        }
+    }
+});
+</script>
+{% endblock  %}

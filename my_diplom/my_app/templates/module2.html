@@ -1,0 +1,214 @@
+{% extends 'base.html' %}
+
+{% block title %}Учёт обращений - ИС ГЖН{% endblock %}
+
+{% block content %}
+<div id="appeals-module">
+    <h1 class="module-title">Учёт обращений граждан</h1>
+    
+    <div class="card">
+        <h2 class="card-title">Новое обращение</h2>
+        <form id="appeal-form" class="form-grid" method="POST">
+            {% csrf_token %} 
+            <div class="form-group">
+                <label for="citizen">ФИО заявителя *</label>
+                <input type="text" id="citizen" name="full_name" required>
+            </div>
+            <div class="form-group">
+                <label for="address">Адрес *</label>
+                <input type="text" id="address" name="address" required>
+            </div>
+            <div class="form-group">
+                <label for="phone">Номер телефона</label>
+                <input type="tel" id="phone" name="phone" class="form-control" placeholder="+7 (___) ___-__-__">
+            </div>
+            <div class="form-group">
+                <label for="management_company">Управляющая компания</label>
+                <input type="text" id="management_company" name="management_company" class="form-control" placeholder="Название УК">
+            </div>
+            <div class="form-group">
+                <label for="issue">Суть обращения *</label>
+                <input type="text" id="issue" name="content" required>
+            </div>
+            <div class="form-group" style="align-self: flex-end;">
+                <button type="submit" class="btn btn-primary">Добавить обращение</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2 class="card-title">Список обращений</h2>
+        <div class="table-responsive">
+        <table id="appeals-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Заявитель</th>
+                    <th>Адрес</th>
+                    <th>Телефон</th> 
+                    <th>Управляющая компания</th> 
+                    <th>Суть</th>
+                    <th>Дата</th>
+                    <th>Статус</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for appeal in appeals %}
+                    
+    <tr id="new-{{ appeal.id }}">  
+        <td>{{ appeal.id }}</td>
+        <td>{{ appeal.full_name }}</td>
+        <td>{{ appeal.address }}</td>
+        <td>{{ appeal.phone|default:"—" }}</td>
+        <td>{{ appeal.management_company|default:"—" }}</td>
+        <td>{{ appeal.content }}</td>
+        <td>{{ appeal.created_at|date:"Y-m-d" }}</td>
+        <td>
+            <span class="status-badge
+                {% if appeal.status == 'in_progress' %} status-processing
+                {% elif appeal.status == 'reviewed' %} status-reviewed
+                {% elif appeal.status == 'sent_for_check' %} status-investigation
+                {% endif %}">
+                {{ appeal.get_status_display }}
+            </span>
+        </td>
+        
+        <td>
+            <select class="status-select" data-id="{{ appeal.id }}">
+                <option value="in_progress" {% if appeal.status == 'in_progress' %}selected{% endif %}>В обработке</option>
+                <option value="reviewed" {% if appeal.status == 'reviewed' %}selected{% endif %}>Рассмотрено</option>
+                <option value="sent_for_check" {% if appeal.status == 'sent_for_check' %}selected{% endif %}>Направлено в проверку</option>
+            </select>
+            <div class="action-buttons-vertical" style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;"></div>
+                <button type="button" class="btn btn-danger btn-sm delete-appeal" data-id="{{ appeal.id }}" 
+                        style="padding: 0.25rem 0.5rem; font-size: 0.8rem;">
+                        Удалить
+                </button>
+            </div>
+        </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="9">Нет обращений</td></tr>
+    {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.querySelectorAll('.status-select').forEach(select => {
+            select.addEventListener('change', function() {
+                const newStatus = this.value;
+                const appealId = this.dataset.id;
+
+                // Отправляем POST-запрос на сервер
+                fetch(`/appeals/${appealId}/update-status/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token }}'
+                    },
+                    body: JSON.stringify({ status: newStatus })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        // Обновляем бейдж на основе ответа сервера
+                        const row = this.closest('tr');
+                        const badge = row.querySelector('.status-badge');
+                        badge.className = 'status-badge';
+
+                        // Назначаем CSS-класс
+                        if (newStatus === 'in_progress') {
+                            badge.classList.add('status-processing');
+                        } else if (newStatus === 'reviewed') {
+                            badge.classList.add('status-reviewed');
+                        } else if (newStatus === 'sent_for_check') {
+                            badge.classList.add('status-investigation');
+                        }
+
+                        badge.textContent = data.status_display;
+                        
+                    } else {
+                        alert('Ошибка: ' + data.error);
+                        
+                        this.value = '{{ appeal.status }}'; 
+                    }
+                })
+                .catch(error => {
+                    console.error('Ошибка:', error);
+                    alert('Не удалось обновить статус');
+                });
+            });
+        });
+
+// Обработчик удаления обращения
+document.querySelectorAll('.delete-appeal').forEach(button => {
+    button.addEventListener('click', function() {
+        const appealId = this.dataset.id;
+        const row = this.closest('tr');
+        
+        if (confirm('Вы уверены, что хотите удалить это обращение?')) {
+            fetch(`/appeals/${appealId}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': '{{ csrf_token }}',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    row.style.transition = 'opacity 0.3s';
+                    row.style.opacity = '0';
+                    setTimeout(() => {
+                        row.remove();
+                        // Проверка на пустую таблицу
+                        const tbody = row.parentElement;
+                        if (tbody.querySelectorAll('tr').length === 0) {
+                            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #6b7280;">Нет обращений</td></tr>';
+                        }
+                    }, 300);
+                } else {
+                    alert('Ошибка: ' + data.error);
+                }
+            })
+            .catch(error => {
+                console.error('Ошибка:', error);
+                alert('Не удалось удалить обращение');
+            });
+        }
+    });
+});
+
+    
+document.addEventListener('DOMContentLoaded', function() {
+    const hash = window.location.hash;
+    
+    
+    if (hash && hash.startsWith('#new-')) {
+        const targetId = hash.substring(1); 
+        const target = document.getElementById(targetId);
+        
+        if (target) {
+            target.style.transition = 'background-color 0.5s ease';
+            target.style.backgroundColor = '#fef3c7';
+
+            target.scrollIntoView({ 
+                behavior: 'smooth', 
+                block: 'center' 
+            });
+            
+            setTimeout(() => {
+                target.style.backgroundColor = '';
+            }, 2000);
+            
+        }
+    }
+});
+</script>
+{% endblock %}

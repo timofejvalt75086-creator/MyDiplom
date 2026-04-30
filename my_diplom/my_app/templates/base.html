@@ -1,0 +1,65 @@
+{% load static %} <!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Интегрированная ИС ГЖН{% endblock %}</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <link rel="stylesheet" href="{% static 'style.css' %}">
+
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">Интегрированная ИС ГЖН</div>
+            <div class="subtitle">Инспекция Государственного жилищного надзора Волгоградской области</div>
+        </div>
+    </header>
+
+    <div class="container">
+        <aside class="sidebar">
+            <h2>Модули системы</h2>
+            <ul>
+                <li>
+                    <a href="{% url 'home' %}">
+                        Панель управления
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'appeal_list' %}">
+                        Учёт обращений
+                    </a>
+                </li>
+                <li>
+                    <a href="{% url 'violation_list' %}">
+                        Мониторинг нарушений
+                    </a>
+                </li>
+                <li>
+                    <a href="{%url 'create_document'%}">
+                        Генерация документов
+                    </a>
+                </li>
+                <li>
+                    <a href="{%url 'tasks'%}">
+                        Управление задачами
+                    </a>
+                </li>
+            </ul>
+        </aside>
+
+        <main class="main-content">
+            {% block content %}
+            {% endblock %}
+        </main>
+    </div>
+
+    {% block scripts %}
+    {% endblock %}
+</body>
+</html>

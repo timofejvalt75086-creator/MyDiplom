@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+
+{% block title %}Панель управления - ИС ГЖН{% endblock %}
+
+{% block content %}
+<div id="dashboard-module">
+    <h1 class="module-title">Панель управления</h1>
+    
+    <div class="stats-grid">
+        <div class="stat-card blue">
+            <div class="stat-label">Обращения</div>
+            <div class="stat-number" id="appeals-count">{{ total_appeals }}</div>
+            <div class="stat-label">Всего обращений</div>
+        </div>
+        <div class="stat-card red">
+            <div class="stat-label">Нарушения</div>
+            <div class="stat-number" id="violations-count">{{total_violation}}</div>
+            <div class="stat-label">Активные нарушения</div>
+        </div>
+        <div class="stat-card green">
+            <div class="stat-label">Документы</div>
+            <div class="stat-number" id="documents-count">{{total_document}}</div>
+            <div class="stat-label">Создано документов</div>
+        </div>
+        <div class="stat-card purple">
+            <div class="stat-label">Задачи</div>
+            <div class="stat-number" id="tasks-count">{{total_task}}</div>
+            <div class="stat-label">Активные задачи</div>
+        </div>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="card">
+            <h2 class="card-title">Последние обращения</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Заявитель</th>
+                        <th>Адрес</th>
+                        <th>Статус</th>
+                    </tr>
+                </thead>
+                <tbody id="recent-appeals">
+                    {% for appeal in recent_appeals %}
+                    <tr>
+                        <td>{{ appeal.full_name }}</td>
+                        <td>{{ appeal.address }}</td>
+                        <td>
+                            <span class="status-badge
+                                {% if appeal.status == 'in_progress' %} status-processing
+                                {% elif appeal.status == 'reviewed' %} status-reviewed
+                                {% elif appeal.status == 'sent_for_check' %} status-investigation
+                                {% endif %}">
+                                {{ appeal.get_status_display }}
+                            </span>
+                        </td>
+                    </tr>
+    {% empty %}
+    <tr><td colspan="3">Нет обращений</td></tr>
+    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="card">
+            <h2 class="card-title">Активные нарушения</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Адрес</th>
+                        <th>Тип</th>
+                        <th>Статус</th>
+                    </tr>
+                </thead>
+                <tbody id="active-violations">
+                    {%for violation in recent_violation%}
+                    <tr>
+                        <td>{{violation.address}}</td>
+                        <td>{{violation.type_of_violation}}</td>
+                        <td>
+                            <span class="status-badge
+                                {% if violation.status_violation == 'in_progress' %} status-processing
+                                {% elif violation.status_violation == 'unresolved' %} status-unresolved
+                                {% elif violation.status_violation == 'resolved' %} status-resolved
+                                {% endif %}">
+                                {{ violation.get_status_violation_display }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="3">Нет нарушений</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

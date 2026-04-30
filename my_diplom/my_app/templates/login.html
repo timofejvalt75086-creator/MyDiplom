@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+
+{% block title %}Вход в систему{% endblock %}
+
+{% block content %}
+<div class="login-container">
+    <div class="login-card">
+        <div class="login-header">
+            <h1 class="module-title">Интегрированная ИС ГЖН</h1>
+            <p class="login-subtitle">Инспекция Государственного жилищного надзора Волгоградской области</p>
+        </div>
+        
+        <div class="login-form">
+            <div class="login-logo">
+                <div class="logo-icon">
+                    <i class="fa fa-shield-alt"></i>
+                </div>
+            </div>
+            
+            <h2 class="login-title">Вход в систему</h2>
+            
+            {% if error %}
+                <div class="alert alert-danger">
+                    <i class="fa fa-exclamation-circle"></i> {{ error }}
+                </div>
+            {% endif %}
+            
+            <form method="POST">
+                {% csrf_token %}
+                
+                <div class="form-group">
+                    <label for="username">Логин</label>
+                    <input type="text" id="username" name="username" class="form-control" required 
+                    placeholder="Введите ваш логин">
+                </div>
+                
+                <div class="form-group">
+                    <label for="password">Пароль</label>
+                    <input type="password" id="password" name="password" class="form-control" required 
+                    placeholder="Введите ваш пароль">
+                </div>
+                
+                <div class="form-footer">
+                    <button type="submit" class="btn btn-primary btn-block">
+                        <i class="fa fa-sign-in-alt"></i> Войти в систему
+                    </button>
+                </div>
+            </form>
+        </div>
+        
+        <div class="login-footer">
+            <p class="login-text">Система предназначена для сотрудников Инспекции Государственного жилищного надзора</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const inputs = document.querySelectorAll('.form-control');
+    inputs.forEach(input => {
+        input.addEventListener('focus', function() {
+            this.parentElement.classList.add('input-focused');
+        });
+        input.addEventListener('blur', function() {
+            this.parentElement.classList.remove('input-focused');
+        });
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,435 @@
+{% extends 'base.html' %}
+
+{% block title %}Нарушения - ИС ГЖН{% endblock %}
+
+{% block content %}
+<div id="violations-module">
+    <h1 class="module-title">Мониторинг нарушений</h1>
+    
+    <div class="card">
+        <h2 class="card-title">Новое нарушение</h2>
+        <form id="violation-form" class="form-grid" method="POST">
+            {% csrf_token %} 
+
+            <div class="form-group">
+                <label for="appeal">Обращение (необязательно)</label>
+                <select id="appeal" name="appeal" class="form-control">
+                    <option value="">-- Не выбрано --</option>
+                    {% for appeal in appeals %}
+                    <option value="{{ appeal.id }}" 
+                            data-applicant="{{ appeal.full_name }}"
+                            data-date="{{ appeal.created_at|date:'d.m.Y' }}"
+                            data-address="{{ appeal.address }}"
+                            data-management_company="{{ appeal.management_company|default:'' }}">
+                        №{{ appeal.id }} от {{ appeal.created_at|date:'d.m.Y' }} - {{ appeal.full_name }}
+                    </option>
+                    {% endfor %}
+                </select>
+                <small class="text-muted">Если нарушение создано по обращению гражданина</small>
+            </div>
+
+            <div class="form-group">
+                <label for="violation-address">Адрес *</label>
+                <input type="text" id="violation-address" name="address" required>
+                <input type="hidden" id="latitude" name="latitude">
+                <input type="hidden" id="longitude" name="longitude">
+                <button type="button" class="btn btn-primary btn-sm" onclick="geocodeAddress()">
+                    📍 Найти на карте
+                </button>
+            </div>
+
+            <div class="form-group">
+                <label for="applicant-display">Заявитель</label>
+                <input type="text" id="applicant-display" class="form-control" readonly 
+                    style="background-color: #f3f4f6;" placeholder="Автозаполнение из обращения">
+            </div>
+
+            <div class="form-group">
+                <label for="application-date-display">Дата заявления</label>
+                <input type="text" id="application-date-display" class="form-control" readonly 
+                    style="background-color: #f3f4f6;" placeholder="Автозаполнение из обращения">
+            </div>
+
+            <div class="form-group">
+                <label for="company">Управляющая компания *</label>
+                <input type="text" id="company" name="management_company" required>
+            </div>
+            <div class="form-group">
+                <label for="violation-type">Тип нарушения *</label>
+                <input type="text" id="violation-type" name="type_of_violation" required>
+            </div>
+            <div class="form-group">
+                <label for="inspector">Инспектор *</label>
+                <select id="inspector" name="inspector" required>
+                    <option value="">Выберите инспектора</option>
+                    <option value="Ivanov">Иванов И.И.</option>
+                    <option value="Petrov">Петров П.П.</option>
+                </select>
+            </div>
+            <div class="form-group" style="align-self: flex-end;">
+                <button type="submit" class="btn btn-warning">Добавить нарушение</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2 class="card-title">Интерактивная карта нарушений</h2>
+        <div id="violation-map" class="map-container"></div>
+    </div>
+
+    <div class="card">
+        <h2 class="card-title">Список нарушений</h2>
+        <div class="table-responsive">
+            <table id="violations-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Адрес</th>
+                        <th>Заявитель</th>
+                        <th>Дата заявления</th>
+                        <th>Управляющая компания</th>
+                        <th>Нарушение</th>
+                        <th>Инспектор</th>
+                        <th>Дата проверки</th>
+                        <th>Статус</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for violation in violations %}
+                    <tr id="new-{{ violation.id }}">
+                        <td>{{ violation.id }}</td>
+                        <td>{{ violation.address }}</td>
+                        <td>{{ violation.applicant_name|default:"—" }}</td>
+                        <td>{{ violation.application_date|date:"d.m.Y"|default:"—" }}</td>
+                        <td>{{ violation.management_company }}</td>
+                        <td>{{ violation.type_of_violation }}</td>
+                        <td>{{ violation.get_inspector_display }}</td>
+                        <td>{{ violation.created_at|date:"Y-m-d" }}</td>
+                        <td>
+                            <span class="status-badge
+                                {% if violation.status_violation == 'in_progress' %} status-processing
+                                {% elif violation.status_violation == 'unresolved' %} status-unresolved
+                                {% elif violation.status_violation == 'resolved' %} status-resolved
+                                {% endif %}">
+                                {{ violation.get_status_violation_display }}
+                            </span>
+                        </td>
+                        <td>
+                        <div class="actions-cell">
+                            <!-- Выбор статуса -->
+                            <select class="status-select" data-id="{{ violation.id }}">
+                                <option value="in_progress" {% if violation.status_violation == 'in_progress' %}selected{% endif %}>В обработке</option>
+                                <option value="unresolved" {% if violation.status_violation == 'unresolved' %}selected{% endif %}>Не устранено</option>
+                                <option value="resolved" {% if violation.status_violation == 'resolved' %}selected{% endif %}>Устранено</option>
+                            </select>
+                            
+                            
+                            <div class="action-btns">
+                                <button type="button" class="btn btn-danger btn-sm delete-violation" data-id="{{ violation.id }}">
+                                    Удалить
+                                </button>
+                                <a href="{% url 'create_inspection_report_from_violation' violation.id %}" 
+                                    class="btn btn-primary btn-sm">
+                                    Акт проверки
+                                </a>
+                                <a href="{% url 'create_memo_from_violation' violation.id %}" 
+                                    class="btn btn-info btn-sm">
+                                    Служебная записка
+                                </a>
+                                <a href="{% url 'create_notification_from_violation' violation.id %}" 
+                                    class="btn btn-sm btn-warning"
+                                    title="Создать уведомление для УК о проверке">
+                                    Уведомление
+                                </a>
+                                <a href="{% url 'create_prescription_from_violation' violation.id %}" class="btn btn-success btn-sm">
+                                    Предписание
+                                </a>
+                            </div>
+                        </div>
+                        </td>
+                    </tr>
+        {% empty %}
+        <tr><td colspan="8">Нет нарушений</td></tr>
+        {% endfor %}
+                </tbody>
+        </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ violations_geo|json_script:"violations-data" }}
+<script>
+    let map;
+        document.querySelectorAll('.status-select').forEach(select => {
+            select.addEventListener('change', function() {
+                const newStatus = this.value;
+                const violationId = this.dataset.id;
+
+                fetch(`/violations/${violationId}/update-status/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token }}'
+                    },
+                    body: JSON.stringify({ status_violation: newStatus })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        const row = this.closest('tr');
+                        const badge = row.querySelector('.status-badge');
+                        badge.className = 'status-badge';
+
+                        if (newStatus === 'in_progress') {
+                            badge.classList.add('status-processing');
+                        } else if (newStatus === 'unresolved') {
+                            badge.classList.add('status-unresolved');
+                        } else if (newStatus === 'resolved') {
+                            badge.classList.add('status-resolved');
+                        }
+
+                        badge.textContent = data.status_display;
+                    } else {
+                        alert('Ошибка: ' + data.error);
+                        this.value = '{{ violation.status }}'; 
+                    }
+                })
+                .catch(error => {
+                    console.error('Ошибка:', error);
+                    alert('Не удалось обновить статус');
+                });
+            });
+        });
+
+    // Инициализация карты
+    document.addEventListener('DOMContentLoaded', function() {
+    const mapContainer = document.getElementById('violation-map');
+    if (mapContainer) {
+        map = L.map('violation-map', {attributionControl: false}).setView([48.7080, 44.5133], 11);
+
+            
+        L.tileLayer('/tiles/{z}/{x}/{y}.png', {
+        attribution: '',
+        maxZoom: 19
+        }).addTo(map);
+
+        const violationsDataElement = document.getElementById('violations-data');
+        if (violationsDataElement) {
+            const violations = JSON.parse(violationsDataElement.textContent);
+            violations.forEach(item => {
+                if (item.lat !== null && item.lng !== null) {
+                    L.marker([item.lat, item.lng])
+                        .addTo(map)
+                        .bindPopup(`<b>${item.address}</b><br>${item.type}<br><small>ID: ${item.id}</small>`);
+                }
+            });
+        }
+
+        // Обработчик клика по карте
+        map.on('click', function(e) {
+            const lat = e.latlng.lat;
+            const lng = e.latlng.lng;
+
+            fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.display_name) {
+                        document.getElementById('violation-address').value = data.display_name;
+                        
+                        map.eachLayer(function(layer) {
+                            if (layer instanceof L.Marker) {
+                                map.removeLayer(layer);
+                            }
+                        });
+                        
+                        L.marker([lat, lng])
+                            .addTo(map)
+                            .bindPopup(`<b>Выбран адрес:</b><br>${data.display_name}`)
+                            .openPopup();
+                        
+                        document.getElementById('latitude').value = lat;
+                        document.getElementById('longitude').value = lng;
+                        
+                        map.setView([lat, lng], 18);
+                    } else {
+                        alert('Не удалось определить адрес для этой точки.');
+                    }
+                })
+                .catch(err => {
+                    console.error('Ошибка геокодирования:', err);
+                    alert('Ошибка при получении адреса.');
+                });
+        });
+    }
+});
+
+
+// Автозаполнение полей заявителя при выборе обращения
+document.getElementById('appeal').addEventListener('change', function() {
+    const selectedOption = this.options[this.selectedIndex];
+    const applicant = selectedOption.getAttribute('data-applicant');
+    const date = selectedOption.getAttribute('data-date');
+    const address = selectedOption.getAttribute('data-address');
+    const managementCompany = selectedOption.getAttribute('data-management_company');
+
+    if (applicant) {
+        document.getElementById('applicant-display').value = applicant;
+    } else {
+        document.getElementById('applicant-display').value = '';
+    }
+    
+    if (date) {
+        document.getElementById('application-date-display').value = date;
+    } else {
+        document.getElementById('application-date-display').value = '';
+    }
+
+    const addressInput = document.getElementById('violation-address');
+    addressInput.value = address || '';
+
+    document.getElementById('company').value = managementCompany || '';
+});
+
+    function geocodeAddress() {
+    const address = document.getElementById('violation-address').value;
+    if (!address) {
+        alert('Введите адрес для поиска');
+        return;
+    }
+    
+    let cleanAddress = address
+        .replace(/кв\.?\s*\d+/gi, '')  
+        .replace(/дом\s*/gi, 'д.')      
+        .replace(/\s+/g, ' ')           
+        .trim();
+    
+    const searchVariants = [
+        `${cleanAddress}, Волгоград, Россия`,
+        `Волгоград, ${cleanAddress}`,
+        cleanAddress
+    ];
+    
+    let currentVariant = 0;
+    
+    function trySearch() {
+        if (currentVariant >= searchVariants.length) {
+            alert('Адрес не найден на карте. Попробуйте:\n' +
+                '1. Упростить адрес (убрать квартиру)\n' +
+                '2. Кликнуть на карте вручную\n' +
+                '3. Ввести адрес короче (например: "Калининградская 26")');
+            return;
+        }
+        
+        const fullAddress = searchVariants[currentVariant];
+        console.log(`Попытка ${currentVariant + 1}: ${fullAddress}`);
+        
+        fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(fullAddress)}&limit=1&addressdetails=1`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.length > 0) {
+                    processResult(data[0], cleanAddress);
+                } else {
+                    currentVariant++;
+                    trySearch();
+                }
+            })
+            .catch(err => {
+                console.error('Ошибка:', err);
+                currentVariant++;
+                trySearch();
+            });
+    }
+    
+    function processResult(result, originalAddress) {
+        const lat = parseFloat(result.lat);
+        const lng = parseFloat(result.lon);
+        
+        map.eachLayer(function(layer) {
+            if (layer instanceof L.Marker) {
+                map.removeLayer(layer);
+            }
+        });
+        
+        L.marker([lat, lng])
+            .addTo(map)
+            .bindPopup(`<b>${originalAddress}</b>`)
+            .openPopup();
+        
+        map.setView([lat, lng], 18);
+        
+        document.getElementById('latitude').value = lat;
+        document.getElementById('longitude').value = lng;
+        
+        console.log('Найдено:', result.display_name);
+    }
+    
+    trySearch();
+}
+
+// Обработчик удаления нарушения
+document.querySelectorAll('.delete-violation').forEach(button => {
+    button.addEventListener('click', function() {
+        const violationId = this.dataset.id;
+        const row = this.closest('tr');
+        
+        if (confirm('Вы уверены, что хотите удалить это обращение?')) {
+            fetch(`/violations/${violationId}/delete/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': '{{ csrf_token }}',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    row.style.transition = 'opacity 0.3s';
+                    row.style.opacity = '0';
+                    setTimeout(() => {
+                        row.remove();
+                        const tbody = row.parentElement;
+                        if (tbody.querySelectorAll('tr').length === 0) {
+                            tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 2rem; color: #6b7280;">Нет нарушений</td></tr>';
+                        }
+                    }, 300);
+                } else {
+                    alert('Ошибка: ' + data.error);
+                }
+            })
+            .catch(error => {
+                console.error('Ошибка:', error);
+                alert('Не удалось удалить нарушение');
+            });
+        }
+    });
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    const hash = window.location.hash;
+    
+    if (hash && hash.startsWith('#new-')) {
+        const targetId = hash.substring(1); 
+        const target = document.getElementById(targetId);
+        
+        if (target) {
+            target.style.transition = 'background-color 0.5s ease';
+            target.style.backgroundColor = '#fef3c7';
+            
+            target.scrollIntoView({ 
+                behavior: 'smooth', 
+                block: 'center' 
+            });
+            
+            setTimeout(() => {
+                target.style.backgroundColor = '';
+            }, 2000);
+            
+        }
+    }
+});
+</script>
+{% endblock %}
+
